@@ -24,6 +24,7 @@ import {
   getDutchVoices,
   isDutchVoiceAvailable,
   isSpeechSynthesisSupported,
+  getVoiceQuality,
 } from '../src/lib/tts.js';
 
 describe('TTS Utilities', () => {
@@ -73,10 +74,121 @@ describe('TTS Utilities', () => {
       expect(scoreVoice(best)).toBeGreaterThan(scoreVoice(good));
       expect(scoreVoice(good)).toBeGreaterThan(scoreVoice(ok));
     });
+
+    it('should penalize compact/embedded voices', () => {
+      const compact = /** @type {any} */ ({ lang: 'nl-NL', name: 'Dutch (compact)', localService: true });
+      const embedded = /** @type {any} */ ({ lang: 'nl-NL', name: 'Dutch Embedded', localService: true });
+      const normal = /** @type {any} */ ({ lang: 'nl-NL', name: 'Dutch Voice', localService: true });
+
+      expect(scoreVoice(normal)).toBeGreaterThan(scoreVoice(compact));
+      expect(scoreVoice(normal)).toBeGreaterThan(scoreVoice(embedded));
+    });
+
+    it('should give bonus for Amazon voices', () => {
+      const amazon = /** @type {any} */ ({ lang: 'nl-NL', name: 'Amazon Lotte', localService: false });
+      const generic = /** @type {any} */ ({ lang: 'nl-NL', name: 'Dutch Voice', localService: false });
+
+      expect(scoreVoice(amazon)).toBeGreaterThan(scoreVoice(generic));
+    });
+
+    it('should rank cloud Google nl-NL above local compact nl-NL', () => {
+      const cloudGoogle = /** @type {any} */ ({ lang: 'nl-NL', name: 'Google Nederlands', localService: false });
+      const localCompact = /** @type {any} */ ({ lang: 'nl-NL', name: 'Dutch (compact)', localService: true });
+
+      expect(scoreVoice(cloudGoogle)).toBeGreaterThan(scoreVoice(localCompact));
+    });
+
+    it('should ensure nl-NL local generic outscores nl-BE cloud generic', () => {
+      const nlNLLocal = /** @type {any} */ ({ lang: 'nl-NL', name: 'Voice', localService: true });
+      const nlBECloud = /** @type {any} */ ({ lang: 'nl-BE', name: 'Voice', localService: false });
+
+      expect(scoreVoice(nlNLLocal)).toBeGreaterThan(scoreVoice(nlBECloud));
+    });
   });
 
   // ==========================================
-  // getDutchVoices
+  // getDutchVoices — Chrome-like scenario
+  // ==========================================
+  describe('getDutchVoices — Chrome-like voices', () => {
+    it('should pick Google nl-NL cloud voice first among Chrome voices', async () => {
+      synthMock.mockSynthesis.getVoices.mockReturnValue([
+        { lang: 'en-US', name: 'Google US English', localService: false },
+        { lang: 'nl-NL', name: 'Google Nederlands', localService: false },
+        { lang: 'nl-NL', name: 'Dutch (compact)', localService: true },
+        { lang: 'nl-BE', name: 'Google Vlaams', localService: false },
+      ]);
+
+      const voices = await getDutchVoices();
+
+      expect(voices).toHaveLength(3);
+      expect(voices[0].name).toBe('Google Nederlands');
+      // nl-BE Google cloud should beat nl-NL local compact
+      expect(voices[1].name).toBe('Google Vlaams');
+      expect(voices[2].name).toBe('Dutch (compact)');
+    });
+  });
+
+  // ==========================================
+  // getDutchVoices — Safari-like scenario
+  // ==========================================
+  describe('getDutchVoices — Safari-like voices', () => {
+    it('should prefer Apple nl-NL over Apple nl-BE and generic local', async () => {
+      synthMock.mockSynthesis.getVoices.mockReturnValue([
+        { lang: 'nl-NL', name: 'Apple Xander', localService: true },
+        { lang: 'nl-NL', name: 'Dutch', localService: true },
+        { lang: 'nl-BE', name: 'Apple Ellen', localService: true },
+      ]);
+
+      const voices = await getDutchVoices();
+
+      expect(voices).toHaveLength(3);
+      // Apple nl-NL (20+15=35) first
+      expect(voices[0].name).toBe('Apple Xander');
+      // Apple nl-BE (10+15=25) beats generic nl-NL (20)
+      expect(voices[1].name).toBe('Apple Ellen');
+      expect(voices[2].name).toBe('Dutch');
+    });
+  });
+
+  // ==========================================
+  // getDutchVoices — no Dutch voice available
+  // ==========================================
+  describe('getDutchVoices — no Dutch voice', () => {
+    it('should return empty array when only non-Dutch voices exist', async () => {
+      synthMock.mockSynthesis.getVoices.mockReturnValue([
+        { lang: 'en-US', name: 'English', localService: true },
+        { lang: 'de-DE', name: 'German', localService: true },
+        { lang: 'fr-FR', name: 'French', localService: false },
+      ]);
+
+      const voices = await getDutchVoices();
+      expect(voices).toEqual([]);
+    });
+  });
+
+  // ==========================================
+  // getDutchVoices — deterministic ordering
+  // ==========================================
+  describe('getDutchVoices — deterministic ordering', () => {
+    it('should produce consistent order for same-score voices via name tiebreaker', async () => {
+      synthMock.mockSynthesis.getVoices.mockReturnValue([
+        { lang: 'nl-NL', name: 'Zara', localService: true },
+        { lang: 'nl-NL', name: 'Anna', localService: true },
+        { lang: 'nl-NL', name: 'Maria', localService: true },
+      ]);
+
+      const voices = await getDutchVoices();
+
+      expect(voices).toHaveLength(3);
+      // Alphabetical tiebreaker for same-score voices
+      expect(voices[0].name).toBe('Anna');
+      expect(voices[1].name).toBe('Maria');
+      expect(voices[2].name).toBe('Zara');
+    });
+  });
+
+  // ==========================================
+  // getDutchVoices (original tests)
   // ==========================================
   describe('getDutchVoices', () => {
     it('should return Dutch voices sorted by score', async () => {
@@ -143,6 +255,59 @@ describe('TTS Utilities', () => {
       const voices = await promise;
       expect(voices).toHaveLength(1);
       expect(voices[0].lang).toBe('nl-NL');
+    });
+  });
+
+  // ==========================================
+  // getVoiceQuality
+  // ==========================================
+  describe('getVoiceQuality', () => {
+    it('should return "degraded" for empty voices list', () => {
+      expect(getVoiceQuality([])).toBe('degraded');
+    });
+
+    it('should return "cloud" for remote voice', () => {
+      const voices = /** @type {any[]} */ ([
+        { lang: 'nl-NL', name: 'Google Nederlands', localService: false },
+      ]);
+      expect(getVoiceQuality(voices)).toBe('cloud');
+    });
+
+    it('should return "cloud" for local voice from named cloud provider', () => {
+      const voices = /** @type {any[]} */ ([
+        { lang: 'nl-NL', name: 'Microsoft Fenna', localService: true },
+      ]);
+      expect(getVoiceQuality(voices)).toBe('cloud');
+    });
+
+    it('should return "degraded" for compact local voice', () => {
+      const voices = /** @type {any[]} */ ([
+        { lang: 'nl-NL', name: 'Dutch (compact)', localService: true },
+      ]);
+      expect(getVoiceQuality(voices)).toBe('degraded');
+    });
+
+    it('should return "degraded" for embedded local voice', () => {
+      const voices = /** @type {any[]} */ ([
+        { lang: 'nl-NL', name: 'Dutch Embedded', localService: true },
+      ]);
+      expect(getVoiceQuality(voices)).toBe('degraded');
+    });
+
+    it('should return "local" for generic local voice', () => {
+      const voices = /** @type {any[]} */ ([
+        { lang: 'nl-NL', name: 'Dutch', localService: true },
+      ]);
+      expect(getVoiceQuality(voices)).toBe('local');
+    });
+
+    it('should assess quality based on the first (best) voice only', () => {
+      const voices = /** @type {any[]} */ ([
+        { lang: 'nl-NL', name: 'Dutch', localService: true },
+        { lang: 'nl-NL', name: 'Google Nederlands', localService: false },
+      ]);
+      // First voice is generic local — quality is "local" even if second is cloud
+      expect(getVoiceQuality(voices)).toBe('local');
     });
   });
 

@@ -12,32 +12,46 @@ export function isSpeechSynthesisSupported() {
 }
 
 /**
+ * @typedef {'cloud' | 'local' | 'degraded'} VoiceQualityTier
+ */
+
+/**
  * Score a voice for quality ranking
- * Higher scores indicate better voices for Dutch pronunciation
+ * Higher scores indicate better voices for Dutch pronunciation.
+ * Scoring weights (highest to lowest):
+ *   - Region: nl-NL (+20) > nl-BE (+10) > generic nl (+2)
+ *   - Cloud provider name: Google/Microsoft/Apple/Amazon (+15)
+ *   - Remote/cloud service: non-local (+8)
+ *   - Penalty: compact/embedded voices (-10)
  * @param {SpeechSynthesisVoice} voice - The voice to score
  * @returns {number} Quality score
  */
 export function scoreVoice(voice) {
   let score = 0;
 
-  // Region preference: nl-NL > nl-BE > other nl
+  // Region preference: nl-NL strongly preferred over nl-BE
   if (voice.lang === 'nl-NL') {
-    score += 10;
+    score += 20;
   } else if (voice.lang === 'nl-BE') {
-    score += 5;
+    score += 10;
   } else {
-    score += 1;
-  }
-
-  // Cloud/remote voices tend to be higher quality
-  if (!voice.localService) {
-    score += 3;
-  }
-
-  // Named premium engines
-  const name = voice.name.toLowerCase();
-  if (name.includes('google') || name.includes('microsoft') || name.includes('apple')) {
     score += 2;
+  }
+
+  // Cloud/remote voices are significantly higher quality
+  if (!voice.localService) {
+    score += 8;
+  }
+
+  // Named premium cloud engines get a large bonus
+  const name = voice.name.toLowerCase();
+  if (name.includes('google') || name.includes('microsoft') || name.includes('apple') || name.includes('amazon')) {
+    score += 15;
+  }
+
+  // Penalize low-quality compact/embedded voices
+  if (name.includes('compact') || name.includes('embedded')) {
+    score -= 10;
   }
 
   return score;
@@ -54,7 +68,14 @@ export function getDutchVoices(timeout = 3000) {
     const filterAndSort = (voices) => {
       return voices
         .filter((voice) => voice.lang.startsWith('nl'))
-        .sort((a, b) => scoreVoice(b) - scoreVoice(a));
+        .sort((a, b) => {
+          const scoreDiff = scoreVoice(b) - scoreVoice(a);
+          // Deterministic tiebreaker: alphabetical by voice name
+          if (scoreDiff !== 0) {
+            return scoreDiff;
+          }
+          return a.name.localeCompare(b.name);
+        });
     };
 
     const voices = speechSynthesis.getVoices();
@@ -83,6 +104,36 @@ export function getDutchVoices(timeout = 3000) {
       }
     };
   });
+}
+
+/**
+ * Assess the quality tier of the best available Dutch voice
+ * @param {SpeechSynthesisVoice[]} dutchVoices - Sorted Dutch voices from getDutchVoices()
+ * @returns {VoiceQualityTier} Quality tier: 'cloud', 'local', or 'degraded'
+ */
+export function getVoiceQuality(dutchVoices) {
+  if (dutchVoices.length === 0) {
+    return 'degraded';
+  }
+
+  const best = dutchVoices[0];
+  const name = best.name.toLowerCase();
+
+  // Cloud-quality: remote service OR named cloud provider
+  if (!best.localService) {
+    return 'cloud';
+  }
+  if (name.includes('google') || name.includes('microsoft') || name.includes('apple') || name.includes('amazon')) {
+    return 'cloud';
+  }
+
+  // Degraded: compact/embedded local voices
+  if (name.includes('compact') || name.includes('embedded')) {
+    return 'degraded';
+  }
+
+  // Local but decent quality
+  return 'local';
 }
 
 /**
@@ -174,17 +225,19 @@ export function stopSpeaking() {
 
 /**
  * Create a TTS controller with state management
- * @returns {{ init: () => Promise<boolean>, speak: (text: string) => Promise<void>, stop: () => void, getIsSpeaking: () => boolean, getIsAvailable: () => boolean | null, subscribe: (listener: (arg0: {isSpeaking: boolean, isAvailable: boolean | null}) => void) => Function }} TTS controller with speak, stop, and state methods
+ * @returns {{ init: () => Promise<boolean>, speak: (text: string) => Promise<void>, stop: () => void, getIsSpeaking: () => boolean, getIsAvailable: () => boolean | null, getQuality: () => VoiceQualityTier | null, subscribe: (listener: (arg0: {isSpeaking: boolean, isAvailable: boolean | null, quality: VoiceQualityTier | null}) => void) => Function }} TTS controller with speak, stop, and state methods
  */
 export function createTTSController() {
   let isSpeaking = false;
   /** @type {boolean | null} */
   let isAvailable = null;
-  /** @type {Array<function({isSpeaking: boolean, isAvailable: boolean | null}): void>} */
+  /** @type {VoiceQualityTier | null} */
+  let quality = null;
+  /** @type {Array<function({isSpeaking: boolean, isAvailable: boolean | null, quality: VoiceQualityTier | null}): void>} */
   let listeners = [];
 
   const notify = () => {
-    listeners.forEach((listener) => listener({ isSpeaking, isAvailable }));
+    listeners.forEach((listener) => listener({ isSpeaking, isAvailable, quality }));
   };
 
   const controller = {
@@ -192,7 +245,15 @@ export function createTTSController() {
      * Initialize and check availability
      */
     async init() {
-      isAvailable = await isDutchVoiceAvailable();
+      if (!isSpeechSynthesisSupported()) {
+        isAvailable = false;
+        quality = 'degraded';
+        notify();
+        return false;
+      }
+      const dutchVoices = await getDutchVoices();
+      isAvailable = dutchVoices.length > 0;
+      quality = getVoiceQuality(dutchVoices);
       notify();
       return isAvailable;
     },
@@ -251,8 +312,16 @@ export function createTTSController() {
     },
 
     /**
+     * Get the voice quality tier
+     * @returns {VoiceQualityTier | null} Quality tier or null if not initialized
+     */
+    getQuality() {
+      return quality;
+    },
+
+    /**
      * Subscribe to state changes
-     * @param {(arg0: {isSpeaking: boolean, isAvailable: boolean | null}) => void} listener
+     * @param {(arg0: {isSpeaking: boolean, isAvailable: boolean | null, quality: VoiceQualityTier | null}) => void} listener
      * @returns {Function} Unsubscribe function
      */
     subscribe(listener) {
