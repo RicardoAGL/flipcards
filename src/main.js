@@ -8,7 +8,7 @@ import { createFlipCard } from './components/FlipCard.js';
 import { createQuiz } from './components/Quiz.js';
 import { createLessonMenu } from './components/LessonMenu.js';
 import { getLessonForFlipCard } from './lib/lessonLoader.js';
-import { lessonsById } from './data/lessons/index.js';
+import { lessonsById, lessonsBySound } from './data/lessons/index.js';
 import {
   markLessonComplete,
   addPoints,
@@ -24,9 +24,11 @@ import {
   updateReviewDate,
   getTutorialCompleted,
   setTutorialCompleted,
+  recordConfusion,
+  getConfusionData,
 } from './lib/progressStorage.js';
 import { getLessonsDueForReview, selectReviewLessons } from './lib/reviewScheduler.js';
-import { generateReviewQuiz } from './lib/quizHelpers.js';
+import { generateReviewQuiz, getWordSound } from './lib/quizHelpers.js';
 import { showCombinedCelebration } from './components/StarIndicator.js';
 import { createBadgeGallery } from './components/BadgeGallery.js';
 import { createSplashScreen } from './components/SplashScreen.js';
@@ -483,7 +485,11 @@ async function handleStartReview() {
   const completed = getCompletedLessons();
   const reviewDates = getReviewDates();
   const reviewCounts = getReviewCounts();
-  const dueLessons = getLessonsDueForReview(completed, reviewDates, reviewCounts);
+  const confusionData = getConfusionData();
+  const dueLessons = getLessonsDueForReview(completed, reviewDates, reviewCounts, undefined, {
+    confusionData,
+    lessonsBySound,
+  });
   const selected = selectReviewLessons(dueLessons);
 
   if (selected.length === 0) {
@@ -543,9 +549,22 @@ async function handleStartReview() {
 
 /**
  * Handle review quiz completion
- * @param {{ passed: boolean, pointsEarned: number }} result
+ * @param {{ passed: boolean, pointsEarned: number, answers?: any[] }} result
  */
 function handleReviewComplete(result) {
+  // Record sound confusions from wrong answers
+  if (result.answers) {
+    for (const answer of result.answers) {
+      if (!answer.isCorrect) {
+        const correctInfo = getWordSound(answer.correctAnswer);
+        const selectedInfo = getWordSound(answer.selectedAnswer);
+        if (correctInfo && selectedInfo && correctInfo.sound !== selectedInfo.sound) {
+          recordConfusion(correctInfo.sound, selectedInfo.sound);
+        }
+      }
+    }
+  }
+
   // Only update review dates if the review was passed
   if (result.passed && reviewedLessonIds) {
     const now = Date.now();
@@ -655,6 +674,17 @@ function handleQuizComplete(result) {
     total: result.answers.length,
     passed: result.passed,
   });
+
+  // Record sound confusions from wrong answers
+  for (const answer of result.answers) {
+    if (!answer.isCorrect) {
+      const correctInfo = getWordSound(answer.correctAnswer);
+      const selectedInfo = getWordSound(answer.selectedAnswer);
+      if (correctInfo && selectedInfo && correctInfo.sound !== selectedInfo.sound) {
+        recordConfusion(correctInfo.sound, selectedInfo.sound);
+      }
+    }
+  }
 
   // Check for new milestone BEFORE adding points
   /** @type {import('./components/StarIndicator.js').MilestoneData | null} */

@@ -33,6 +33,10 @@ import {
   getReviewCounts,
   getTutorialCompleted,
   setTutorialCompleted,
+  getConfusionData,
+  recordConfusion,
+  getTopConfusions,
+  resetConfusionData,
 } from '../src/lib/progressStorage.js';
 
 // Mock localStorage
@@ -876,6 +880,128 @@ describe('Progress Storage', () => {
       setTutorialCompleted();
       resetProgress();
       expect(localStorageMock.removeItem).toHaveBeenCalledWith(STORAGE_KEYS.TUTORIAL_COMPLETED);
+    });
+  });
+
+  // ==========================================
+  // Confusion Tracking
+  // ==========================================
+  describe('getConfusionData', () => {
+    it('should return empty object when no data stored', () => {
+      expect(getConfusionData()).toEqual({});
+    });
+
+    it('should return stored confusion data', () => {
+      const data = { aa: { ee: 3 } };
+      localStorageMock.setItem(STORAGE_KEYS.CONFUSION_DATA, JSON.stringify(data));
+      expect(getConfusionData()).toEqual(data);
+    });
+
+    it('should handle invalid JSON gracefully', () => {
+      localStorageMock.setItem(STORAGE_KEYS.CONFUSION_DATA, 'invalid');
+      expect(getConfusionData()).toEqual({});
+    });
+
+    it('should handle non-object stored values', () => {
+      localStorageMock.setItem(STORAGE_KEYS.CONFUSION_DATA, JSON.stringify([1, 2]));
+      expect(getConfusionData()).toEqual({});
+    });
+  });
+
+  describe('recordConfusion', () => {
+    it('should record a confusion between two sounds', () => {
+      recordConfusion('aa', 'ee');
+      const data = getConfusionData();
+      expect(data.aa.ee).toBe(1);
+    });
+
+    it('should increment count on repeated confusions', () => {
+      recordConfusion('aa', 'ee');
+      recordConfusion('aa', 'ee');
+      recordConfusion('aa', 'ee');
+      const data = getConfusionData();
+      expect(data.aa.ee).toBe(3);
+    });
+
+    it('should skip recording when sounds are the same', () => {
+      recordConfusion('aa', 'aa');
+      expect(getConfusionData()).toEqual({});
+    });
+
+    it('should track multiple confused sounds for same correct sound', () => {
+      recordConfusion('aa', 'ee');
+      recordConfusion('aa', 'oo');
+      const data = getConfusionData();
+      expect(data.aa.ee).toBe(1);
+      expect(data.aa.oo).toBe(1);
+    });
+
+    it('should track confusions for multiple correct sounds', () => {
+      recordConfusion('aa', 'ee');
+      recordConfusion('oe', 'ui');
+      const data = getConfusionData();
+      expect(data.aa.ee).toBe(1);
+      expect(data.oe.ui).toBe(1);
+    });
+
+    it('should handle setItem error gracefully', () => {
+      localStorageMock.setItem.mockImplementationOnce(() => { throw new Error('fail'); });
+      expect(() => recordConfusion('aa', 'ee')).not.toThrow();
+    });
+  });
+
+  describe('getTopConfusions', () => {
+    it('should return empty array when no data', () => {
+      expect(getTopConfusions()).toEqual([]);
+    });
+
+    it('should return confusions sorted by count descending', () => {
+      recordConfusion('aa', 'ee');
+      recordConfusion('aa', 'ee');
+      recordConfusion('oe', 'ui');
+      recordConfusion('oe', 'ui');
+      recordConfusion('oe', 'ui');
+
+      const top = getTopConfusions();
+      expect(top[0]).toEqual({ correctSound: 'oe', confusedSound: 'ui', count: 3 });
+      expect(top[1]).toEqual({ correctSound: 'aa', confusedSound: 'ee', count: 2 });
+    });
+
+    it('should respect limit parameter', () => {
+      recordConfusion('aa', 'ee');
+      recordConfusion('oe', 'ui');
+      recordConfusion('ei', 'ij');
+
+      const top = getTopConfusions(2);
+      expect(top).toHaveLength(2);
+    });
+
+    it('should default to limit of 5', () => {
+      recordConfusion('aa', 'ee');
+      recordConfusion('oe', 'ui');
+      recordConfusion('ei', 'ij');
+      recordConfusion('ou', 'au');
+      recordConfusion('eu', 'oe');
+      recordConfusion('ui', 'uu');
+
+      const top = getTopConfusions();
+      expect(top).toHaveLength(5);
+    });
+  });
+
+  describe('resetConfusionData', () => {
+    it('should clear confusion data', () => {
+      recordConfusion('aa', 'ee');
+      resetConfusionData();
+      expect(localStorageMock.removeItem).toHaveBeenCalledWith(STORAGE_KEYS.CONFUSION_DATA);
+    });
+  });
+
+  describe('resetProgress with confusion data', () => {
+    it('should clear confusion data', () => {
+      recordConfusion('aa', 'ee');
+      resetProgress();
+      expect(localStorageMock.removeItem).toHaveBeenCalledWith(STORAGE_KEYS.CONFUSION_DATA);
     });
   });
 });

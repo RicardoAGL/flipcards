@@ -19,6 +19,7 @@ const STORAGE_KEYS = {
   LANGUAGE: 'flipcards_language',
   REVIEW_DATES: 'flipcards_lesson_review_dates',
   TUTORIAL_COMPLETED: 'flipcards_tutorial_completed',
+  CONFUSION_DATA: 'flipcards_confusion_data',
 };
 
 /**
@@ -191,6 +192,89 @@ export function getReviewCounts() {
   return counts;
 }
 
+// ==========================================
+// Confusion Tracking Functions
+// ==========================================
+
+/**
+ * @typedef {Record<string, Record<string, number>>} ConfusionData
+ * Map of correctSound → confusedSound → count
+ */
+
+/**
+ * Get confusion tracking data
+ * @returns {ConfusionData} Confusion data map
+ */
+export function getConfusionData() {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEYS.CONFUSION_DATA);
+    if (!stored) {
+      return {};
+    }
+    const parsed = JSON.parse(stored);
+    return (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Record a confusion between two sounds
+ * @param {string} correctSound - The sound of the correct answer
+ * @param {string} confusedSound - The sound the learner selected instead
+ */
+export function recordConfusion(correctSound, confusedSound) {
+  if (correctSound === confusedSound) {
+    return;
+  }
+  const data = getConfusionData();
+  if (!data[correctSound]) {
+    data[correctSound] = {};
+  }
+  data[correctSound][confusedSound] = (data[correctSound][confusedSound] || 0) + 1;
+  try {
+    localStorage.setItem(STORAGE_KEYS.CONFUSION_DATA, JSON.stringify(data));
+  } catch {
+    console.warn('Failed to save confusion data to localStorage');
+  }
+}
+
+/**
+ * @typedef {Object} ConfusionEntry
+ * @property {string} correctSound
+ * @property {string} confusedSound
+ * @property {number} count
+ */
+
+/**
+ * Get top confused sound pairs sorted by count descending
+ * @param {number} [limit=5] - Maximum entries to return
+ * @returns {ConfusionEntry[]} Top confusion pairs
+ */
+export function getTopConfusions(limit = 5) {
+  const data = getConfusionData();
+  /** @type {ConfusionEntry[]} */
+  const entries = [];
+  for (const [correctSound, confused] of Object.entries(data)) {
+    for (const [confusedSound, count] of Object.entries(confused)) {
+      entries.push({ correctSound, confusedSound, count: /** @type {number} */ (count) });
+    }
+  }
+  entries.sort((a, b) => b.count - a.count);
+  return entries.slice(0, limit);
+}
+
+/**
+ * Reset confusion tracking data
+ */
+export function resetConfusionData() {
+  try {
+    localStorage.removeItem(STORAGE_KEYS.CONFUSION_DATA);
+  } catch {
+    console.warn('Failed to reset confusion data in localStorage');
+  }
+}
+
 /**
  * Reset all progress data
  * WARNING: This permanently deletes all progress
@@ -203,6 +287,7 @@ export function resetProgress() {
     localStorage.removeItem(STORAGE_KEYS.QUIZ_HISTORY);
     localStorage.removeItem(STORAGE_KEYS.REVIEW_DATES);
     localStorage.removeItem(STORAGE_KEYS.TUTORIAL_COMPLETED);
+    localStorage.removeItem(STORAGE_KEYS.CONFUSION_DATA);
   } catch {
     console.warn('Failed to reset progress in localStorage');
   }

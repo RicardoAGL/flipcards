@@ -11,6 +11,7 @@ import {
   getReviewUrgency,
   getLessonsDueForReview,
   selectReviewLessons,
+  getConfusionBoost,
 } from '../src/lib/reviewScheduler.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -280,6 +281,129 @@ describe('Review Scheduler', () => {
     it('should return empty array for empty input', () => {
       const result = selectReviewLessons([]);
       expect(result).toEqual([]);
+    });
+  });
+
+  // ==========================================
+  // getConfusionBoost
+  // ==========================================
+  describe('getConfusionBoost', () => {
+    /** @type {Record<string, any[]>} */
+    const mockLessonsBySound = {
+      aa: [{ lessonId: 'P1-AA-BEG' }, { lessonId: 'P1-AA-ADV' }],
+      ee: [{ lessonId: 'P1-EE-BEG' }, { lessonId: 'P1-EE-ADV' }],
+      oe: [{ lessonId: 'P2-OE-BEG' }, { lessonId: 'P2-OE-ADV' }],
+    };
+
+    it('should return 0 when no confusion data for that sound', () => {
+      expect(getConfusionBoost('P1-AA-BEG', {}, mockLessonsBySound)).toBe(0);
+    });
+
+    it('should return 0 when lesson not found in any sound group', () => {
+      expect(getConfusionBoost('UNKNOWN', { aa: { ee: 5 } }, mockLessonsBySound)).toBe(0);
+    });
+
+    it('should return 10 for 1-2 confusion count', () => {
+      const data = { aa: { ee: 1 } };
+      expect(getConfusionBoost('P1-AA-BEG', data, mockLessonsBySound)).toBe(10);
+
+      const data2 = { aa: { ee: 2 } };
+      expect(getConfusionBoost('P1-AA-BEG', data2, mockLessonsBySound)).toBe(10);
+    });
+
+    it('should return 20 for 3-5 confusion count', () => {
+      const data = { aa: { ee: 3 } };
+      expect(getConfusionBoost('P1-AA-BEG', data, mockLessonsBySound)).toBe(20);
+
+      const data2 = { aa: { ee: 5 } };
+      expect(getConfusionBoost('P1-AA-BEG', data2, mockLessonsBySound)).toBe(20);
+    });
+
+    it('should return 30 for 6+ confusion count', () => {
+      const data = { aa: { ee: 6 } };
+      expect(getConfusionBoost('P1-AA-BEG', data, mockLessonsBySound)).toBe(30);
+
+      const data2 = { aa: { ee: 20 } };
+      expect(getConfusionBoost('P1-AA-BEG', data2, mockLessonsBySound)).toBe(30);
+    });
+
+    it('should count bidirectionally (as correct and confused-with)', () => {
+      // aa confused with ee (aa is correct) + ee confused with aa (aa is confused-with)
+      const data = { aa: { ee: 2 }, ee: { aa: 2 } };
+      // Total for aa: 2 (as correct) + 2 (as confused-with) = 4
+      expect(getConfusionBoost('P1-AA-BEG', data, mockLessonsBySound)).toBe(20);
+    });
+
+    it('should sum across multiple confused sounds', () => {
+      const data = { aa: { ee: 2, oe: 2 } };
+      // Total: 2 + 2 = 4
+      expect(getConfusionBoost('P1-AA-BEG', data, mockLessonsBySound)).toBe(20);
+    });
+
+    it('should apply boost to ADV lessons with same sound', () => {
+      const data = { aa: { ee: 3 } };
+      expect(getConfusionBoost('P1-AA-ADV', data, mockLessonsBySound)).toBe(20);
+    });
+  });
+
+  // ==========================================
+  // getLessonsDueForReview with confusion boost
+  // ==========================================
+  describe('getLessonsDueForReview with confusion options', () => {
+    const now = Date.now();
+
+    /** @type {Record<string, any[]>} */
+    const mockLessonsBySound = {
+      aa: [{ lessonId: 'P1-AA-BEG' }, { lessonId: 'P1-AA-ADV' }],
+      ee: [{ lessonId: 'P1-EE-BEG' }, { lessonId: 'P1-EE-ADV' }],
+    };
+
+    it('should be backward-compatible without options', () => {
+      const reviewDates = { 'P1-AA-BEG': now - (2 * DAY_MS) };
+      const result = getLessonsDueForReview(['P1-AA-BEG'], reviewDates, {}, now);
+      expect(result).toHaveLength(1);
+    });
+
+    it('should apply confusion boost to urgency scores', () => {
+      const confusionData = { aa: { ee: 6 } }; // boost 30 for aa
+
+      // Without confusion options
+      const baseline = getLessonsDueForReview(
+        ['P1-AA-BEG'],
+        { 'P1-AA-BEG': now - (2 * DAY_MS) },
+        {},
+        now,
+      );
+
+      // With confusion options
+      const boosted = getLessonsDueForReview(
+        ['P1-AA-BEG'],
+        { 'P1-AA-BEG': now - (2 * DAY_MS) },
+        {},
+        now,
+        { confusionData, lessonsBySound: mockLessonsBySound },
+      );
+
+      // Both should return the lesson as due
+      expect(baseline).toHaveLength(1);
+      expect(boosted).toHaveLength(1);
+      // Boosted urgency should be >= baseline (capped at 100)
+      expect(boosted[0].urgency).toBeGreaterThanOrEqual(baseline[0].urgency);
+    });
+
+    it('should cap boosted urgency at 100', () => {
+      const reviewDates = { 'P1-AA-BEG': now - (10 * DAY_MS) }; // very overdue, urgency 100
+      const confusionData = { aa: { ee: 10 } }; // boost 30
+
+      const result = getLessonsDueForReview(
+        ['P1-AA-BEG'],
+        reviewDates,
+        {},
+        now,
+        { confusionData, lessonsBySound: mockLessonsBySound },
+      );
+
+      expect(result[0].urgency).toBe(100);
     });
   });
 });
