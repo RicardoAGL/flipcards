@@ -162,8 +162,8 @@
   --ease-smooth: cubic-bezier(0.25, 0.1, 0.25, 1);
   --ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.275);
 
-  /* Touch targets */
-  --touch-target-min: 44px;
+  /* Touch targets (56px for child-friendly sizing, up from 44px adult standard) */
+  --touch-target-min: 56px;
 
   /* Screen margins */
   --screen-margin-mobile: 16px;

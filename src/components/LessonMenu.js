@@ -16,6 +16,7 @@ import {
   isLessonCompleted,
   getReviewDates,
   getReviewCounts,
+  getStreakData,
 } from '../lib/progressStorage.js';
 import { getLessonsDueForReview } from '../lib/reviewScheduler.js';
 import { lessonsBySound, lessonsByPhase, soundInfo } from '../data/lessons/index.js';
@@ -44,6 +45,9 @@ const TEXT = {
     phase: 'Fase',
     startReview: 'Repasar',
     reviewCount: 'lecciones para repasar',
+    streakDay: 'dia',
+    streakDays: 'dias seguidos',
+    streakBest: 'mejor',
   },
   en: {
     title: 'Lessons',
@@ -57,6 +61,9 @@ const TEXT = {
     phase: 'Phase',
     startReview: 'Review',
     reviewCount: 'lessons to review',
+    streakDay: 'day',
+    streakDays: 'day streak',
+    streakBest: 'best',
   },
 };
 
@@ -100,6 +107,15 @@ export function createLessonMenu(container, options = {}) {
       </button>
     ` : '';
 
+    const streak = getStreakData();
+    const streakHtml = streak.currentStreak > 0 ? `
+      <div class="lesson-menu-streak" aria-label="${streak.currentStreak} ${text.streakDays}">
+        <span class="lesson-menu-streak-count">${streak.currentStreak}</span>
+        <span class="lesson-menu-streak-label">${streak.currentStreak === 1 ? text.streakDay : text.streakDays}</span>
+        ${streak.longestStreak > streak.currentStreak ? `<span class="lesson-menu-streak-best">${text.streakBest}: ${streak.longestStreak}</span>` : ''}
+      </div>
+    ` : '';
+
     const html = `
       <div class="lesson-menu" role="main" aria-label="Lesson selection menu">
         <!-- Header with Stars and Points -->
@@ -112,6 +128,7 @@ export function createLessonMenu(container, options = {}) {
             </div>
           </div>
         </header>
+        ${streakHtml}
 
         <!-- Progress Card -->
         <section class="lesson-menu-progress" aria-label="${text.progressTitle}">

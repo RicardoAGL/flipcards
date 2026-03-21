@@ -11,6 +11,7 @@ import {
   getTotalPoints,
 } from '../lib/progressStorage.js';
 import { getBadgeById } from '../data/badges.js';
+import { playCelebrationSound } from '../lib/soundEffects.js';
 import './StarIndicator.css';
 
 /**
@@ -343,6 +344,9 @@ export function showCombinedCelebration({ badges = [], milestone = null, languag
     if (onDismiss) { onDismiss(); }
     return;
   }
+
+  // Play celebration sound for any achievement
+  playCelebrationSound();
 
   // Single badge, no milestone — delegate
   if (badges.length === 1 && !hasMilestone) {

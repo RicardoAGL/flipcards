@@ -33,6 +33,9 @@ import {
   getReviewCounts,
   getTutorialCompleted,
   setTutorialCompleted,
+  getStreakData,
+  recordDailyActivity,
+  getTodayDate,
 } from '../src/lib/progressStorage.js';
 
 // Mock localStorage
@@ -876,6 +879,139 @@ describe('Progress Storage', () => {
       setTutorialCompleted();
       resetProgress();
       expect(localStorageMock.removeItem).toHaveBeenCalledWith(STORAGE_KEYS.TUTORIAL_COMPLETED);
+    });
+  });
+
+  // ==========================================
+  // Daily Streak Tests
+  // ==========================================
+
+  describe('getStreakData', () => {
+    it('should return default streak when nothing stored', () => {
+      const streak = getStreakData();
+      expect(streak).toEqual({ currentStreak: 0, longestStreak: 0, lastActivityDate: '' });
+    });
+
+    it('should return stored streak data', () => {
+      const data = { currentStreak: 3, longestStreak: 5, lastActivityDate: '2026-03-20' };
+      localStorageMock.getItem.mockReturnValueOnce(JSON.stringify(data));
+      const streak = getStreakData();
+      expect(streak).toEqual(data);
+    });
+
+    it('should handle malformed data gracefully', () => {
+      localStorageMock.getItem.mockReturnValueOnce('not-json');
+      const streak = getStreakData();
+      expect(streak).toEqual({ currentStreak: 0, longestStreak: 0, lastActivityDate: '' });
+    });
+
+    it('should handle missing fields gracefully', () => {
+      localStorageMock.getItem.mockReturnValueOnce(JSON.stringify({ foo: 'bar' }));
+      const streak = getStreakData();
+      expect(streak).toEqual({ currentStreak: 0, longestStreak: 0, lastActivityDate: '' });
+    });
+  });
+
+  describe('recordDailyActivity', () => {
+    it('should start streak at 1 on first activity', () => {
+      const result = recordDailyActivity();
+      expect(result.currentStreak).toBe(1);
+      expect(result.longestStreak).toBe(1);
+      expect(result.lastActivityDate).toBe(getTodayDate());
+    });
+
+    it('should not increment if already recorded today', () => {
+      const today = getTodayDate();
+      const existing = { currentStreak: 3, longestStreak: 5, lastActivityDate: today };
+      localStorageMock.getItem.mockReturnValue(JSON.stringify(existing));
+
+      const result = recordDailyActivity();
+      expect(result.currentStreak).toBe(3);
+      expect(result.longestStreak).toBe(5);
+    });
+
+    it('should increment streak for consecutive day', () => {
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const yesterdayStr = yesterday.toISOString().slice(0, 10);
+
+      const existing = { currentStreak: 2, longestStreak: 2, lastActivityDate: yesterdayStr };
+      localStorageMock.getItem.mockReturnValue(JSON.stringify(existing));
+
+      const result = recordDailyActivity();
+      expect(result.currentStreak).toBe(3);
+      expect(result.longestStreak).toBe(3);
+    });
+
+    it('should continue streak with 1-day grace period (gap of 2 days)', () => {
+      const twoDaysAgo = new Date();
+      twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
+      const twoDaysAgoStr = twoDaysAgo.toISOString().slice(0, 10);
+
+      const existing = { currentStreak: 4, longestStreak: 4, lastActivityDate: twoDaysAgoStr };
+      localStorageMock.getItem.mockReturnValue(JSON.stringify(existing));
+
+      const result = recordDailyActivity();
+      expect(result.currentStreak).toBe(5);
+      expect(result.longestStreak).toBe(5);
+    });
+
+    it('should reset streak after gap of 3+ days', () => {
+      const threeDaysAgo = new Date();
+      threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
+      const threeDaysAgoStr = threeDaysAgo.toISOString().slice(0, 10);
+
+      const existing = { currentStreak: 7, longestStreak: 7, lastActivityDate: threeDaysAgoStr };
+      localStorageMock.getItem.mockReturnValue(JSON.stringify(existing));
+
+      const result = recordDailyActivity();
+      expect(result.currentStreak).toBe(1);
+      expect(result.longestStreak).toBe(7); // longest preserved
+    });
+
+    it('should preserve longest streak when resetting', () => {
+      const weekAgo = new Date();
+      weekAgo.setDate(weekAgo.getDate() - 7);
+      const weekAgoStr = weekAgo.toISOString().slice(0, 10);
+
+      const existing = { currentStreak: 2, longestStreak: 10, lastActivityDate: weekAgoStr };
+      localStorageMock.getItem.mockReturnValue(JSON.stringify(existing));
+
+      const result = recordDailyActivity();
+      expect(result.currentStreak).toBe(1);
+      expect(result.longestStreak).toBe(10);
+    });
+
+    it('should update longest streak when current exceeds it', () => {
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const yesterdayStr = yesterday.toISOString().slice(0, 10);
+
+      const existing = { currentStreak: 5, longestStreak: 5, lastActivityDate: yesterdayStr };
+      localStorageMock.getItem.mockReturnValue(JSON.stringify(existing));
+
+      const result = recordDailyActivity();
+      expect(result.currentStreak).toBe(6);
+      expect(result.longestStreak).toBe(6);
+    });
+
+    it('should save to localStorage', () => {
+      recordDailyActivity();
+      expect(localStorageMock.setItem).toHaveBeenCalledWith(
+        STORAGE_KEYS.STREAK,
+        expect.any(String),
+      );
+    });
+
+    it('should handle localStorage setItem error gracefully', () => {
+      localStorageMock.setItem.mockImplementationOnce(() => { throw new Error('fail'); });
+      expect(() => recordDailyActivity()).not.toThrow();
+    });
+
+    it('should be cleared by resetProgress', () => {
+      recordDailyActivity();
+      resetProgress();
+      expect(localStorageMock.removeItem).toHaveBeenCalledWith(STORAGE_KEYS.STREAK);
     });
   });
 });

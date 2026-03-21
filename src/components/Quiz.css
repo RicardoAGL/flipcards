@@ -32,8 +32,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
   background: transparent;
   border: none;
   border-radius: var(--rounded-full);
@@ -341,7 +341,7 @@
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
-  min-height: 44px;
+  min-height: var(--touch-target-min);
   transition: all var(--duration-fast) var(--ease-out);
 }
 
@@ -679,7 +679,7 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: 48px;
+  min-height: var(--touch-target-min);
   padding: var(--space-4);
   background: var(--color-primary-500);
   color: var(--color-white);

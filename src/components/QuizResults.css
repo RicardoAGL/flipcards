@@ -353,7 +353,7 @@
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: 48px;
+  min-height: var(--touch-target-min);
   padding: var(--space-4);
   border-radius: var(--rounded-xl);
   font-family: var(--font-primary);
