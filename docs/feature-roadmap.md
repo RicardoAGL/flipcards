@@ -96,56 +96,43 @@ continue to pass for all lesson files. Schema extensions must be additive and ba
 
 ## CLARIFYING QUESTIONS
 
-Before any implementation begins, the following questions must be answered. They are ordered by
-blocking severity.
+All questions answered on 2026-03-21. Decisions below unblock Phase A and subsequent phases.
 
-### Blockers (cannot design the phase without answers)
+### Blockers (answered -- all unblocked)
 
-**Q1 (blocks Phase A entirely):** What is your daughter's current reading level in Dutch? Can she
-sound out three-letter words like "kat" or "hond" independently, or does she recognize whole words
-by shape? This determines whether the existing flip-card text mechanic is usable at all, or whether
-images must come first.
+**Q1 (blocks Phase A entirely):** What is your daughter's current reading level in Dutch?
+> **ANSWER:** Pre-reader in groep 2, learning individual letters only, cannot sound out words yet. Spanish is mother tongue, Dutch is the struggle. Goal: build vocabulary + letter recognition before groep 3. **Decision: images-first approach.** Text-based flip cards are too advanced for child mode.
 
-**Q2 (blocks D1, D4, D5):** What device does she use? Specifically: phone screen size and whether
-it is iOS or Android? The current minimum touch target is 44x44px (iOS standard). We need to know
-whether to go larger.
+**Q2 (blocks D1, D4, D5):** What device does she use?
+> **ANSWER:** Primary device: iPad. Wife uses iPhone. Both iOS/Safari. **Decision: 56px touch targets confirmed (already implemented in PR #13). Optimize for WebKit.**
 
-**Q3 (blocks A1 and how it connects to existing content):** Does her school use a specific Dutch
-reading method (e.g., Veilig Leren Lezen, Lijn 3, or another phonics program)? If yes, what letter
-sounds has she already been taught? This determines the starting point for A1 content and whether
-we can align with her classroom sequence.
+**Q3 (blocks A1 and how it connects to existing content):** School reading method?
+> **ANSWER:** Montessori school, possibly using Logo 3000 (vocabulary method, image-focused). Regional public schools use VLL. **Decision: use VLL kern order for phonics progression (already implemented in PR #16), Logo 3000-style image-first for vocabulary. Stay consistent -- do not mix systems.**
 
-**Q4 (blocks E1-E3):** Do you want a PIN-protected parent area, or is it acceptable for parent
-features (progress dashboard, goal setting) to be accessible without a PIN? A PIN requires
-additional interaction design that has no child-facing benefit.
+**Q4 (blocks E1-E3):** PIN-protected parent area?
+> **ANSWER: No PIN.** Parent area is open. Wife is also a user, parent always present during child use.
 
-### High Impact (significantly affects design)
+### High Impact (answered)
 
-**Q5 (affects C1, B1, B4):** Images for vocabulary words — are you willing to curate a set of
-free-licensed SVG or PNG illustrations (e.g., from OpenMoji, Noun Project free tier, or similar)?
-Or would you prefer to start with emoji as a zero-effort proxy before investing in proper images?
-This changes Phase B scope considerably.
+**Q5 (affects C1, B1, B4):** Images for vocabulary words?
+> **ANSWER:** Has Adobe GenAI account + local Stability/ComfyUI for generation. Ricardo will curate and approve each image for quality. **Decision: no emoji. Generate proper illustrations, hand-pick for quality. Image pipeline is a manual curation step in content workflow.**
 
-**Q6 (affects F1, F2, D2):** What theme would most delight your daughter? For example: a garden
-that grows, a zoo with animals, a space adventure, collecting stickers of her favorite characters?
-The answer drives the visual metaphor for the entire progression system. This is a design decision
-only you and she can make.
+**Q6 (affects F1, F2, D2):** Theme?
+> **ANSWER:** Daughter loves animals: Gabby's Dollhouse (cats), My Little Pony, Paw Patrol, Hello Kitty, Disney Princesses. **Decision: animal character world with sticker collection rewards. Create 3-5 original mascot characters (cat, pony, puppy etc.) -- cannot use copyrighted characters. Sticker collection replaces current badge system for child mode.**
 
-**Q7 (affects D3):** What is the intended session length? The existing lessons are estimated at
-10-23 minutes each. For a 5-year-old, research suggests 5-10 minutes of focused phonics practice.
-Should the app enforce a session timer, suggest a stopping point, or leave it to the parent?
+**Q7 (affects D3):** Session length?
+> **ANSWER: No timer, no enforced limits.** Let her play as long as she's engaged. Multiple short sessions per day. Parent decides when to stop.
 
-**Q8 (affects D4):** The current quiz presents 4 multiple-choice options. For a 5-year-old, 2
-options (binary choice) is cognitively appropriate for starting; 3 options is the upper limit
-before difficulty spikes. Which do you want to start with: 2 or 3?
+**Q8 (affects D4):** Quiz option count?
+> **ANSWER: Start with 2 options** for child, scale up based on performance. **New requirement: profile selection at app start** so wife gets adult exercises (4 options) and daughter gets child exercises (2 options).
 
-### Nice-to-Have (improves completeness)
+### Nice-to-Have (answered)
 
-**Q9:** Is there a mascot or character your daughter already loves that could be adapted as the
-app's character, or should one be designed from scratch?
+**Q9:** Mascot?
+> **ANSWER:** Rarity from My Little Pony is her current favorite. **Decision: create original unicorn mascot inspired by Rarity's energy** (elegant, sparkly). Guides exercises, gives encouragement, celebrates achievements.
 
-**Q10:** Should the app speak the instructions aloud (TTS for UI text like "tap the card" or
-"great job!"), or is reading the text acceptable given parental presence?
+**Q10:** Voice instructions?
+> **ANSWER: Inactivity-triggered voice hints.** If child doesn't act within X seconds, app speaks instruction aloud (not immediate). Progressive: idle 3s visual hint, idle 6s TTS instruction (timing tunable). **Also wants background music loops** -- tooling TBD (AI generation with Suno/MusicGen, or royalty-free loops). Music is a separate workstream.
 
 ---
 
