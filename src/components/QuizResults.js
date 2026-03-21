@@ -10,6 +10,7 @@
  * - Action buttons for retry or continue
  */
 
+import { playCelebrationSound } from '../lib/soundEffects.js';
 import './QuizResults.css';
 
 /**
@@ -311,6 +312,11 @@ export function createQuizResults(options) {
   const mount = (targetContainer) => {
     container = targetContainer;
     render();
+
+    // Play celebration sound on passing quiz
+    if (result.passed) {
+      playCelebrationSound();
+    }
 
     // Focus management for accessibility
     const firstButton = /** @type {HTMLElement | null} */ (container.querySelector('.quiz-results-btn--primary'));
