@@ -43,6 +43,7 @@
   font-weight: 600;
   color: var(--text-tertiary);
   border: 2px solid var(--border-default);
+  min-height: var(--touch-target-min);
   transition: all var(--duration-fast) var(--ease-out);
 }
 
