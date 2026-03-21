@@ -2,7 +2,7 @@
  * Dutch Alphabet Phoneme Data
  *
  * @fileoverview Defines the Dutch alphabet as phonemes (sounds, not letter names)
- * following the methodology used in Dutch elementary schools (groep 1-2).
+ * following the methodology used in Dutch elementary schools (groep 3, VLL).
  * Each letter includes its phoneme, IPA, example words, and descriptions.
  *
  * Ordering follows the "kern" system used in methods like "Veilig Leren Lezen":
@@ -526,7 +526,7 @@ export const DIGRAPHS = [
     exampleWords: [
       { word: 'school', position: 'start', translation: { es: 'escuela', en: 'school' } },
       { word: 'schoen', position: 'start', translation: { es: 'zapato', en: 'shoe' } },
-      { word: 'vis', position: 'end', translation: { es: 'pez', en: 'fish' } },
+      { word: 'schaar', position: 'start', translation: { es: 'tijeras', en: 'scissors' } },
     ],
     imageHint: 'school',
   },
