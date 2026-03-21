@@ -24,6 +24,7 @@ import {
   updateReviewDate,
   getTutorialCompleted,
   setTutorialCompleted,
+  recordDailyActivity,
 } from './lib/progressStorage.js';
 import { getLessonsDueForReview, selectReviewLessons } from './lib/reviewScheduler.js';
 import { generateReviewQuiz } from './lib/quizHelpers.js';
@@ -546,6 +547,9 @@ async function handleStartReview() {
  * @param {{ passed: boolean, pointsEarned: number }} result
  */
 function handleReviewComplete(result) {
+  // Record daily activity for streak tracking
+  recordDailyActivity();
+
   // Only update review dates if the review was passed
   if (result.passed && reviewedLessonIds) {
     const now = Date.now();
@@ -639,6 +643,9 @@ function handleLanguageChange(lang) {
  * @param {{ score: number, passed: boolean, pointsEarned: number, answers: any[] }} result
  */
 function handleQuizComplete(result) {
+  // Record daily activity for streak tracking
+  recordDailyActivity();
+
   // Record quiz attempt for badge tracking
   const lessonId = /** @type {string} */ (selectedLessonId);
   recordQuizAttempt(
@@ -806,8 +813,8 @@ function addLayoutStyles() {
       display: flex;
       align-items: center;
       justify-content: center;
-      width: 36px;
-      height: 36px;
+      width: var(--touch-target-min);
+      height: var(--touch-target-min);
       border-radius: var(--rounded-full);
       color: var(--text-secondary);
       background: none;
@@ -830,6 +837,7 @@ function addLayoutStyles() {
       display: flex;
       align-items: center;
       gap: var(--space-1);
+      min-height: var(--touch-target-min);
       padding: var(--space-2) var(--space-3);
       border-radius: var(--rounded-full);
       font-size: var(--font-size-sm);
@@ -867,7 +875,7 @@ function addLayoutStyles() {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-height: 44px;
+      min-height: var(--touch-target-min);
       padding: var(--space-3) var(--space-5);
       border-radius: var(--rounded-xl);
       font-family: var(--font-primary);
