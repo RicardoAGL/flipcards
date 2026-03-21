@@ -60,15 +60,63 @@ export function getReviewUrgency(lastReviewTimestamp, completedReviewCount, now 
  */
 
 /**
+ * @typedef {Object} ReviewOptions
+ * @property {Record<string, Record<string, number>>} [confusionData] - Confusion tracking data
+ * @property {Record<string, import('../data/schema.js').Lesson[]>} [lessonsBySound] - Lessons grouped by sound
+ */
+
+/**
+ * Calculate confusion boost for a lesson based on confusion data
+ * @param {string} lessonId - The lesson ID
+ * @param {Record<string, Record<string, number>>} confusionData - Confusion tracking data
+ * @param {Record<string, import('../data/schema.js').Lesson[]>} lessonsBySound - Lessons grouped by sound
+ * @returns {number} Boost value: 0, 10, 20, or 30
+ */
+export function getConfusionBoost(lessonId, confusionData, lessonsBySound) {
+  // Find the sound for this lesson
+  let lessonSound = null;
+  for (const [sound, lessons] of Object.entries(lessonsBySound)) {
+    if (lessons.some(l => l.lessonId === lessonId)) {
+      lessonSound = sound;
+      break;
+    }
+  }
+
+  if (!lessonSound) {
+    return 0;
+  }
+
+  // Sum confusion counts where this sound appears (as correct or confused-with)
+  let totalCount = 0;
+  for (const [correctSound, confused] of Object.entries(confusionData)) {
+    if (correctSound === lessonSound) {
+      totalCount += Object.values(confused).reduce((sum, c) => sum + /** @type {number} */ (c), 0);
+    }
+    for (const [confusedSound, count] of Object.entries(confused)) {
+      if (confusedSound === lessonSound) {
+        totalCount += /** @type {number} */ (count);
+      }
+    }
+  }
+
+  if (totalCount === 0) { return 0; }
+  if (totalCount <= 2) { return 10; }
+  if (totalCount <= 5) { return 20; }
+  return 30;
+}
+
+/**
  * Get all lessons due for review, sorted by urgency descending
  * @param {string[]} completedLessonIds - IDs of completed lessons
  * @param {Object.<string, number>} reviewDates - Map of lessonId to last review timestamp
  * @param {Object.<string, number>} reviewCounts - Map of lessonId to passing review count
  * @param {number} [now=Date.now()] - Current timestamp
+ * @param {ReviewOptions} [options={}] - Optional confusion data for urgency boosting
  * @returns {DueLesson[]} Lessons due for review, sorted by urgency
  */
-export function getLessonsDueForReview(completedLessonIds, reviewDates, reviewCounts, now = Date.now()) {
+export function getLessonsDueForReview(completedLessonIds, reviewDates, reviewCounts, now = Date.now(), options = {}) {
   const dueLessons = [];
+  const { confusionData, lessonsBySound: lbs } = options;
 
   for (const lessonId of completedLessonIds) {
     const lastReview = reviewDates[lessonId];
@@ -79,9 +127,16 @@ export function getLessonsDueForReview(completedLessonIds, reviewDates, reviewCo
     const reviewCount = reviewCounts[lessonId] || 0;
 
     if (isLessonDueForReview(lastReview, reviewCount, now)) {
+      let urgency = getReviewUrgency(lastReview, reviewCount, now);
+
+      // Apply confusion boost if data is provided
+      if (confusionData && lbs) {
+        urgency = Math.min(urgency + getConfusionBoost(lessonId, confusionData, lbs), 100);
+      }
+
       dueLessons.push({
         lessonId,
-        urgency: getReviewUrgency(lastReview, reviewCount, now),
+        urgency,
         lastReview,
         reviewCount,
       });
