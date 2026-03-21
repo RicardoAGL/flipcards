@@ -14,6 +14,7 @@
 
 import { generateQuiz, calculateScore, createUserAnswer, generateFeedbackExplanation } from '../lib/quizHelpers.js';
 import { speakDutch, isDutchVoiceAvailable } from '../lib/tts.js';
+import { playCorrectSound, playIncorrectSound } from '../lib/soundEffects.js';
 import { createQuizResults } from './QuizResults.js';
 import './Quiz.css';
 
@@ -430,9 +431,12 @@ export function createQuiz(lesson, options = {}) {
     updateProgressDot(isCorrect);
     showNextButton();
 
-    // Show points animation for correct answer
+    // Play sound effect
     if (isCorrect) {
+      playCorrectSound();
       showPointsAnimation(optionBtn);
+    } else {
+      playIncorrectSound();
     }
 
     // Play correct word pronunciation
