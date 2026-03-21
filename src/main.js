@@ -24,6 +24,7 @@ import {
   updateReviewDate,
   getTutorialCompleted,
   setTutorialCompleted,
+  recordDailyActivity,
 } from './lib/progressStorage.js';
 import { getLessonsDueForReview, selectReviewLessons } from './lib/reviewScheduler.js';
 import { generateReviewQuiz } from './lib/quizHelpers.js';
@@ -546,6 +547,9 @@ async function handleStartReview() {
  * @param {{ passed: boolean, pointsEarned: number }} result
  */
 function handleReviewComplete(result) {
+  // Record daily activity for streak tracking
+  recordDailyActivity();
+
   // Only update review dates if the review was passed
   if (result.passed && reviewedLessonIds) {
     const now = Date.now();
@@ -639,6 +643,9 @@ function handleLanguageChange(lang) {
  * @param {{ score: number, passed: boolean, pointsEarned: number, answers: any[] }} result
  */
 function handleQuizComplete(result) {
+  // Record daily activity for streak tracking
+  recordDailyActivity();
+
   // Record quiz attempt for badge tracking
   const lessonId = /** @type {string} */ (selectedLessonId);
   recordQuizAttempt(

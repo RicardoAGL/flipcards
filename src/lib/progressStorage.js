@@ -19,6 +19,7 @@ const STORAGE_KEYS = {
   LANGUAGE: 'flipcards_language',
   REVIEW_DATES: 'flipcards_lesson_review_dates',
   TUTORIAL_COMPLETED: 'flipcards_tutorial_completed',
+  STREAK: 'flipcards_streak',
 };
 
 /**
@@ -191,6 +192,105 @@ export function getReviewCounts() {
   return counts;
 }
 
+// ==========================================
+// Daily Streak Functions
+// ==========================================
+
+/**
+ * @typedef {Object} StreakData
+ * @property {number} currentStreak - Current consecutive day count
+ * @property {number} longestStreak - All-time longest streak
+ * @property {string} lastActivityDate - ISO date string (YYYY-MM-DD) of last activity
+ */
+
+/**
+ * Get today's date as YYYY-MM-DD string.
+ * Exported for testing (allows mocking).
+ * @returns {string}
+ */
+export function getTodayDate() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * Calculate how many calendar days between two YYYY-MM-DD date strings.
+ * @param {string} dateA - Earlier date
+ * @param {string} dateB - Later date
+ * @returns {number} Number of days between (positive if B is later)
+ */
+function daysBetween(dateA, dateB) {
+  const a = new Date(dateA + 'T00:00:00');
+  const b = new Date(dateB + 'T00:00:00');
+  return Math.round((b.getTime() - a.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+/**
+ * Get the stored streak data.
+ * @returns {StreakData}
+ */
+export function getStreakData() {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEYS.STREAK);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (parsed && typeof parsed.currentStreak === 'number') {
+        return parsed;
+      }
+    }
+  } catch {
+    // fall through
+  }
+  return { currentStreak: 0, longestStreak: 0, lastActivityDate: '' };
+}
+
+/**
+ * Record activity for today and update the streak.
+ * Uses a 1-day grace period: missing one day does NOT reset the streak.
+ * Missing two or more consecutive days resets to 1.
+ * @returns {StreakData} Updated streak data
+ */
+export function recordDailyActivity() {
+  const streak = getStreakData();
+  const today = getTodayDate();
+
+  // Already recorded today
+  if (streak.lastActivityDate === today) {
+    return streak;
+  }
+
+  const gap = streak.lastActivityDate
+    ? daysBetween(streak.lastActivityDate, today)
+    : 0;
+
+  /** @type {StreakData} */
+  let updated;
+
+  if (gap <= 2 && streak.lastActivityDate !== '') {
+    // Consecutive day or 1-day grace period: continue streak
+    const newCurrent = streak.currentStreak + 1;
+    updated = {
+      currentStreak: newCurrent,
+      longestStreak: Math.max(streak.longestStreak, newCurrent),
+      lastActivityDate: today,
+    };
+  } else {
+    // First activity ever or gap > 2 days: start fresh at 1
+    updated = {
+      currentStreak: 1,
+      longestStreak: Math.max(streak.longestStreak, 1),
+      lastActivityDate: today,
+    };
+  }
+
+  try {
+    localStorage.setItem(STORAGE_KEYS.STREAK, JSON.stringify(updated));
+  } catch {
+    console.warn('Failed to save streak data');
+  }
+
+  return updated;
+}
+
 /**
  * Reset all progress data
  * WARNING: This permanently deletes all progress
@@ -203,6 +303,7 @@ export function resetProgress() {
     localStorage.removeItem(STORAGE_KEYS.QUIZ_HISTORY);
     localStorage.removeItem(STORAGE_KEYS.REVIEW_DATES);
     localStorage.removeItem(STORAGE_KEYS.TUTORIAL_COMPLETED);
+    localStorage.removeItem(STORAGE_KEYS.STREAK);
   } catch {
     console.warn('Failed to reset progress in localStorage');
   }
